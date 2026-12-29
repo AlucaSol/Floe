@@ -232,7 +232,7 @@ function help(){
     <p>Swipe the rink, tap a direction or use the keyboard. Hover an arrow or drag to preview.</p>
     ${explain.map((text,i)=>'<div class="lesson"><canvas data-example="'+i+'" aria-hidden="true"></canvas><span>'+text+'</span></div>').join('')}
     <p><b>Solo</b> · WASD or arrows. Aim for par to earn gold. Z undoes. Hints mark a run assisted.</p>
-    <p><b>Local Duel</b> · P1 uses WASD, P2 uses arrows. Alternate slides with the same penguin. Score one point per star. Each player opens one leg. Most stars overall wins.</p>
+    <p><b>Local Duel</b> · P1 uses WASD, P2 uses arrows. Take turns moving the same penguin. Each player opens one leg. You share twice the board’s par in slides per leg. Collecting the last star ends the leg early. Each star scores one point. The higher total across both legs wins.</p>
     <p>R restarts · Esc pauses</p>${btn('close','Got it','check','action gold')}`)
   dialog.querySelectorAll('canvas').forEach((canvas,i)=>{
     const c=fit(canvas,144,72)

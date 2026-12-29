@@ -75,7 +75,7 @@ export function result(b:Board, slides:number) {
   }
 }
 export type Mode = 'solo'|'duel'
-export const budget = (b: Board) => Math.max(4,2*Math.ceil(b.par/2))
+export const budget = (b: Board) => 2 * b.par
 
 export class Game {
   board: Board
