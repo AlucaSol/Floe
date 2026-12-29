@@ -77,13 +77,18 @@ export function result(b:Board, slides:number) {
 export type Mode = 'solo'|'duel'
 export const budget = (b: Board) => 2 * b.par
 
+type Scores = [number,number]
+function winner([a,b]:Scores) {
+  return a===b ? 'Draw' : a>b ? 'P1 wins' : 'P2 wins'
+}
+
 export class Game {
   board: Board
   mode: Mode
   state: State
   history: State[] = []
   assisted = false
-  scores = [0,0]
+  scores: Scores = [0,0]
   leg = 1
   constructor(board:Board, mode:Mode) {
     this.board = board
@@ -94,10 +99,7 @@ export class Game {
   get player() { return this.duel ? (this.leg-1+this.state.slides)%2 : 0 }
   get left() { return budget(this.board) - this.state.slides }
   get ended() { return !this.state.mask || (this.duel && !this.left) }
-  get winner() {
-    const [a,b] = this.scores
-    return a===b ? 'Draw' : a>b ? 'P1 wins' : 'P2 wins'
-  }
+  get winner() { return winner(this.scores) }
   move(dir:Dir) {
     if (this.ended) return
     const move = slide(this.board,this.state,dir)
@@ -115,4 +117,22 @@ export class Game {
     this.leg = 2
     this.state = this.board.start
   }
+}
+
+// A rematch is a fresh Game, even when it uses the same board.
+export class DuelSession {
+  attempts: {level:number, p1:number, p2:number}[] = []
+  totals: Scores = [0,0]
+  #counted = new WeakSet<Game>()
+
+  record(level:number, game:Game) {
+    if (!game.duel || game.leg!==2 || !game.ended || this.#counted.has(game)) return
+    this.#counted.add(game)
+    const [p1,p2] = game.scores
+    this.attempts.push({level,p1,p2})
+    this.totals[0] += p1
+    this.totals[1] += p2
+  }
+
+  get winner() { return winner(this.totals) }
 }

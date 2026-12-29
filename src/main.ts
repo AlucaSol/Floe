@@ -1,6 +1,6 @@
 import './style.css'
 import data from './boards.json'
-import {Game,dirs,parseBoard,shortest,result,budget,type Dir,type Mode} from './game.ts'
+import {DuelSession,Game,dirs,parseBoard,shortest,result,budget,type Dir,type Mode} from './game.ts'
 import {Progress} from './save.ts'
 import {fit,landscape} from './landscape.ts'
 import {heroArt,star,tile,penguin} from './art.ts'
@@ -28,6 +28,7 @@ const audioButton=()=>circle('sound',progress.muted?'Unmute':'Mute',progress.mut
 const temp=()=>progress.temporary?'<small>Storage unavailable. Progress lasts for this tab.</small>':''
 let mode:Mode='solo',level=0,screen='home',modal='',parentModal=''
 let game:Game, rink:Rink|undefined
+let session=new DuelSession()
 let frame=0,pendingPause=false,tip='',lastUnlock=0,hover:Dir|undefined
 let drag:{x:number,y:number,id:number,dir?:Dir}|undefined
 let opener:HTMLElement|undefined
@@ -79,6 +80,7 @@ function select(m:Mode){
   enter('select')
   mode=m
   const solo=m==='solo'
+  const continuing=!solo && session.attempts.length>0
   const cards=boards.map((b,i)=>{
     const locked=solo&&i>progress.unlocked
     const best=progress.record(i)
@@ -90,8 +92,8 @@ function select(m:Mode){
   app.innerHTML=`<header>${homeLink()}${btn('home','Home','home')}</header>
     <section class="picker">
       <h1>${solo?'Solo':'Local Duel'}</h1>
-      <p>${solo?progress.cleared.filter(Boolean).length+' / '+boards.length+' cleared &nbsp; · &nbsp; Campaign <b>'+fmt(progress.total)+'</b>':'Two players · One penguin · Two legs'}</p>
-      ${btn('continue',solo?'Continue  ·  '+num(progress.unlocked):'First match? Try 03','flag','action '+(solo?'gold':'mint'))}
+      <p>${solo?progress.cleared.filter(Boolean).length+' / '+boards.length+' cleared &nbsp; · &nbsp; Campaign <b>'+fmt(progress.total)+'</b>':continuing?sessionLine():'Two players · One penguin · Two legs'}</p>
+      ${continuing?btn('scores','Session scores','flag','action mint'):btn('continue',solo?'Continue  ·  '+num(progress.unlocked):'First match? Try 03','flag','action '+(solo?'gold':'mint'))}
       <div class="cards">${cards}</div>${solo?temp():''}
     </section>`
 }
@@ -153,7 +155,8 @@ function hud(gain=0){
     const box=g.duel&&g.player===0?right:left
     box.insertAdjacentHTML('beforeend','<div class="pop">+'+gain+'</div>')
   }
-  const defaultText=g.duel?'Take turns. Every star scores one point.':'Swipe, tap an arrow or use WASD / arrow keys.'
+  const duelTip=session.attempts.length?sessionLine(g.scores):'Take turns. Every star scores one point.'
+  const defaultText=g.duel?duelTip:'Swipe, tap an arrow or use WASD / arrow keys.'
   document.getElementById('tip')!.textContent=rink?.hint?'Hint · Slide '+names[rink.hint].toLowerCase():tip||defaultText
   rink?.canvas.setAttribute('aria-label',`Board ${num(level)}, ${b.n} by ${b.n}. Penguin row ${Math.floor(g.state.pos/b.n)+1}, column ${1+g.state.pos%b.n}. ${b.stars.length-got} stars left.`)
 }
@@ -168,7 +171,10 @@ function finish(gain:number){
   lastUnlock=performance.now()
   if(game.board.tiles[game.state.pos]==='S')sound('snow',progress.muted)
   hud(gain)
-  if(game.ended)results()
+  if(game.ended){
+    session.record(level,game)
+    results()
+  }
   else if(pendingPause)pause()
   else if(hover&&rink)rink.preview=hover
   pendingPause=false
@@ -191,15 +197,45 @@ function preview(d?:Dir){
   rink.preview=d
   redraw()
 }
+function sessionLine([p1,p2]=[0,0]){
+  return `Session · P1 ${fmt(session.totals[0]+p1)}  /  P2 ${fmt(session.totals[1]+p2)}`
+}
+function scorecard(final=false){
+  const [a,b]=session.totals
+  const lead=a===b?'Tied':a>b?'P1 leads':'P2 leads'
+  const rows=session.attempts.map(({level,p1,p2},i)=>
+    `<tr><th scope="row">${i+1}</th><td>${num(level)}</td><td>${p1}</td><td>${p2}</td></tr>`
+  ).reverse().join('')
+  return `<div class="scorecard">
+    ${final?'':`<div class="standing">${icon('trophy')} Session · ${lead}</div>`}
+    <div class="history" tabindex="0" role="region" aria-label="Completed matches, newest first">
+      <table aria-label="Duel session scores">
+        <thead><tr><th>Match</th><th>Board</th><th>P1</th><th>P2</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr><th scope="row" colspan="2">Session total</th><td>${fmt(a)}</td><td>${fmt(b)}</td></tr></tfoot>
+      </table>
+    </div></div>`
+}
+function endSession(){
+  const title=session.winner==='Draw'?'Session tied':session.winner+' the session'
+  show('result',title,scorecard(true)+btn('duel','New session','flag','action mint')+btn('home','Home','home'),false)
+  session=new DuelSession()
+}
 function results(){
   const g=game
-  const again=btn('again',g.duel?'Rematch':'Replay','restart','action mint')
-  const exit=btn('boards',g.duel?'Change board':'All boards','grid')+btn('home','Home','home')
   if(g.duel){
     const score=`<div class="summary"><b>P1 &nbsp; ${g.scores[0]}</b> <b>${g.scores[1]} &nbsp; P2</b></div>`
     if(g.leg===1)show('handover','Leg 1 complete',score+'<p>Pass to P2. The board resets and both scores carry over.</p>'+btn('leg','Start leg 2','next','action mint')+btn('restart','Restart','restart')+btn('home','Home','home'),false)
-    else show('result',g.winner,score+'<p>Total stars across both legs</p>'+again+exit,false)
+    else {
+      const next=num((level+1)%boards.length)
+      show('result',`Board ${num(level)} · ${g.winner}`,score+scorecard()+
+        btn('next','Next level · '+next,'next','action gold')+
+        btn('again','Rematch','restart')+btn('boards','Change board','grid')+'<br>'+
+        btn('end','End session','trophy')+btn('home','Home','home'),false)
+    }
   }else{
+    const again=btn('again','Replay','restart','action mint')
+    const exit=btn('boards','All boards','grid')+btn('home','Home','home')
     const improved=progress.complete(g)
     const {score,medal}=result(g.board,g.state.slides)
     const next=level<boards.length-1?btn('next','Next board','next','action gold'):''
@@ -212,7 +248,8 @@ function results(){
 function pause(){
   if(screen!=='play'||dialog.open)return
   if(rink?.animation){pendingPause=true;return}
-  show('pause','Paused',btn('close','Resume','next','action gold')+btn('restart',game.duel?'Restart match':'Restart','restart','action mint')+
+  const scores=game.duel && session.attempts.length?scorecard():''
+  show('pause','Paused',scores+btn('close','Resume','next','action gold')+btn('restart',game.duel?'Restart match':'Restart','restart','action mint')+
     btn('boards','Boards','grid')+btn('home','Home','home')+'<br>'+btn('help','Help','help')+btn('settings','Settings','settings'))
 }
 function settings(){
@@ -233,6 +270,7 @@ function help(){
     ${explain.map((text,i)=>'<div class="lesson"><canvas data-example="'+i+'" aria-hidden="true"></canvas><span>'+text+'</span></div>').join('')}
     <p><b>Solo</b> · WASD or arrows. Aim for par to earn gold. Z undoes. Hints mark a run assisted.</p>
     <p><b>Local Duel</b> · P1 uses WASD, P2 uses arrows. Take turns moving the same penguin. Each player opens one leg. You share twice the board’s par in slides per leg. Collecting the last star ends the leg early. Each star scores one point. The higher total across both legs wins.</p>
+    <p>Every completed match counts toward your session, including rematches. Choose End session to see the final winner. Reloading clears Duel scores.</p>
     <p>R restarts · Esc pauses</p>${btn('close','Got it','check','action gold')}`)
   dialog.querySelectorAll('canvas').forEach((canvas,i)=>{
     const c=fit(canvas,144,72)
@@ -274,7 +312,9 @@ function act(action:string,el?:HTMLElement){
     case 'boards': select(mode);break
     case 'level': start(Number(el!.dataset.index));break
     case 'continue': start(mode==='solo'?progress.unlocked:2);break
-    case 'next': start(level+1);break
+    case 'next': start((level+1)%boards.length);break
+    case 'scores': show('scores','Session scores',scorecard()+btn('close','Choose board','grid','action mint')+btn('end','End session','trophy'));break
+    case 'end': endSession();break
     case 'again': start(level);break
     case 'leg': close();game.nextLeg();rink!.face=1;hud();redraw();break
     case 'move': commit(el!.dataset.dir as Dir);break
@@ -289,7 +329,7 @@ function act(action:string,el?:HTMLElement){
     case 'restart':
       if(game.duel){
         parentModal=modal
-        show('restart','Restart match?','<p>Both players lose their scores and leg 1 starts again.</p>'+btn('again','Restart match','restart','action gold')+btn('close','Cancel'))
+        show('restart','Restart match?','<p>This board starts over from leg 1. Completed matches keep their scores.</p>'+btn('again','Restart match','restart','action gold')+btn('close','Cancel'))
       }else start(level)
       break
     case 'pause':pause();break

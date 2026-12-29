@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import data from '../src/boards.json' with {type:'json'}
 import cases from './original.json' with {type:'json'}
-import {parseBoard, Game, slide, shortest, result, budget} from '../src/game.ts'
+import {parseBoard, DuelSession, Game, slide, shortest, result, budget} from '../src/game.ts'
 import {Progress} from '../src/save.ts'
 const boards=data.map(parseBoard)
 const make=(...rows)=>parseBoard({rows,par:1})
@@ -104,4 +104,56 @@ test('03 a tactical detour can still score on the sixth and final slide',()=>{
   assert.equal(g.left,0)
   assert.equal(g.state.mask,0)
   assert.deepEqual(g.scores,[2,4])
+})
+test('Duel session counts each completed match once, including rematches',()=>{
+  const session=new DuelSession()
+  const first=new Game(boards[2],'duel')
+  play(first,'LRU')
+  session.record(2,first)
+  first.nextLeg()
+  play(first,'R')
+  session.record(2,first)
+  assert.deepEqual(session.attempts,[])
+  play(first,'LRU')
+  session.record(2,first)
+  session.record(2,first)
+  assert.deepEqual(session.totals,[8,4])
+  assert.equal(session.winner,'P1 wins')
+
+  const next=new Game(boards[3],'duel')
+  play(next,'URDL')
+  next.nextLeg()
+  play(next,'URDL')
+  session.record(3,next)
+  assert.deepEqual(session.totals,[12,8])
+  const rematch=new Game(boards[2],'duel')
+  play(rematch,'RLRU')
+  rematch.nextLeg()
+  play(rematch,'LRU')
+  session.record(2,rematch)
+  assert.deepEqual(session.attempts,[
+    {level:2,p1:8,p2:4},
+    {level:3,p1:4,p2:4},
+    {level:2,p1:4,p2:8}
+  ])
+  assert.deepEqual(session.totals,[16,16])
+  assert.equal(session.winner,'Draw')
+})
+test('Duel sessions start fresh and ignore Solo and abandoned matches',()=>{
+  const session=new DuelSession()
+  const solo=new Game(boards[0],'solo')
+  play(solo,'RU')
+  session.record(0,solo)
+  const unfinished=new Game(boards[0],'duel')
+  play(unfinished,'R')
+  session.record(0,unfinished)
+  assert.deepEqual(session.attempts,[])
+  assert.deepEqual(session.totals,[0,0])
+  const game=new Game(boards[2],'duel')
+  play(game,'RLRU')
+  game.nextLeg()
+  play(game,'LRU')
+  session.record(2,game)
+  assert.equal(session.winner,'P2 wins')
+  assert.deepEqual(new DuelSession().totals,[0,0])
 })

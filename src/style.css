@@ -122,6 +122,27 @@ dialog small{display:block;color:#ffda82}
 .summary,.points{display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:1000;gap:12px}
 .summary b{background:#ff8276;border-radius:14px;color:var(--ink);padding:9px 15px;font-size:28px}
 .summary b+b{background:var(--mint)}
+.scorecard{margin:16px auto;border-radius:16px;background:#061935;box-shadow:0 0 0 1px #77cde74d;font-variant-numeric:tabular-nums}
+.standing{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 0;font-weight:1000}
+.history{max-height:clamp(138px,28dvh,245px);overflow:auto;border-radius:14px;scrollbar-color:#75b7d7 #071d3b}
+.history:focus-visible{outline:2px solid var(--cream)}
+.history table{width:100%;border-spacing:0;font-size:16px}
+.history :is(td,th){padding:6px 4px}
+.history thead,.history tfoot{position:sticky;background:#193e65}
+.history thead{top:0;color:#c9e6ff;font-size:14px}
+.history thead th:nth-child(3){color:#ff9c92}
+.history thead th:last-child{color:var(--mint)}
+.history tbody tr:nth-child(even){background:#0c2649}
+.history tfoot{bottom:0;font-size:18px;font-weight:1000;color:var(--yellow)}
+dialog section:has(.scorecard){padding:24px 18px 20px}
+dialog section:has(.scorecard) h2{font-size:clamp(21px,6vw,29px);margin-bottom:14px;max-width:100%}
+dialog section:has(.scorecard) .plain{font-size:16px;padding:0 12px;gap:6px}
+@media(max-width:390px){
+  dialog section:has(.scorecard){padding:18px 9px 14px}
+  dialog section:has(.scorecard) .plain{font-size:14px;padding:0 8px;gap:5px}
+  .scorecard{margin:12px auto}
+  .summary b{font-size:24px}
+}
 @media(min-width:821px) and (aspect-ratio > 1/1) and (min-height:611px){
   .play{--board:min(57vw,calc(100dvh - clamp(54px,8.2dvh,90px) - 116px),900px);--gap:clamp(24px,6.2vw,150px)}
   .stage{margin-top:clamp(54px,8.2dvh,90px);margin-bottom:10px}
